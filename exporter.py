@@ -46,7 +46,7 @@ COLUMN_LABELS = {
     "delivery_time_en": "Delivery Time (EN)",
     "can_label_zh": "Can Label (ZH)",
     "can_label_en": "Can Label (EN)",
-    "needs_check": "Needs Check",
+    "uncertain_fields": "Uncertain Fields",
     "extraction_error": "Extraction Error",
 }
 
@@ -74,7 +74,7 @@ COLUMN_WIDTHS = {
     "sample_lead_time_zh": 20, "sample_lead_time_en": 20,
     "delivery_time_zh": 18, "delivery_time_en": 18,
     "can_label_zh": 12, "can_label_en": 12,
-    "needs_check": 12,
+    "uncertain_fields": 30,
     "extraction_error": 30,
 }
 
@@ -117,7 +117,7 @@ def export_to_excel(df: pd.DataFrame) -> bytes:
             ws.column_dimensions[col_letter].width = width
 
         # Style data rows: wrap text on long columns, highlight needs_check
-        needs_check_col = col_keys.index("needs_check") + 1 if "needs_check" in col_keys else None
+        needs_check_col = col_keys.index("uncertain_fields") + 1 if "uncertain_fields" in col_keys else None
         wrap_cols = {col_keys.index(c) + 1 for c in [
             "conditions_zh", "conditions_en", "notes_zh", "notes_en",
             "supplier_notes_zh", "supplier_notes_en", "color_zh", "color_en",
@@ -128,7 +128,7 @@ def export_to_excel(df: pd.DataFrame) -> bytes:
             flag = False
             if needs_check_col:
                 val = ws.cell(row=row_idx, column=needs_check_col).value
-                flag = val is True or str(val).lower() in ("true", "1", "yes")
+                flag = bool(val and str(val).strip())
 
             for cell in row:
                 cell.alignment = Alignment(

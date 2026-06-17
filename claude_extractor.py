@@ -52,7 +52,7 @@ SCHEMA_DESCRIPTION = """{
       "box_spec_en": "string",
       "notes_zh": "string — any per-product notes",
       "notes_en": "string",
-      "needs_check": "boolean — true if ANY field is uncertain or ambiguous",
+      "uncertain_fields": "[string] — list of field names that are ambiguous or unclear, e.g. [\"price\", \"moq\"]. Empty list [] if everything is clear.",
       "size_price_variants": [
         {
           "size": "string — one specific size",
@@ -81,7 +81,7 @@ Extraction rules:
 5. CONDITIONS: any text in the price cell that isn't the number itself (e.g. "不含运费", "包含挂钩", "大于30套49元一套", "一条", "每束") goes into conditions_zh/en.
 6. '现货' means 'in stock / ready stock' — leave it as-is in the moq field, do not treat it as a number.
 7. Translate EVERY _zh text field into natural English for the corresponding _en field. Keep translations accurate and concise. All _en fields MUST contain English only — zero Chinese characters allowed in any _en field.
-8. If ANY field is ambiguous, incomplete, or you're unsure: set needs_check: true for that product row.
+8. If any field is ambiguous, incomplete, or you're unsure: add that field's exact name to uncertain_fields (e.g. ["price", "moq"]). Leave it as [] if all fields are clear.
 9. Do NOT invent data. If a field is missing or blank, return "".
 10. Return ONLY valid JSON — no markdown, no explanation, no code fences.
 11. For product_name_zh / product_name_en: use a SHORT, GENERIC category name (e.g. '三层货架', not '可定制北欧风三层实木货架'). Different suppliers may spell the same product differently — normalize to the most common, generic term so that files about the same product produce the same product_name.

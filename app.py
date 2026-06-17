@@ -70,7 +70,6 @@ STRINGS = {
         "col_material": "材质",
         "col_box_spec": "箱规",
         "col_notes": "备注",
-        "col_check": "不确定",
         "col_1688": "1688 链接",
         # Supplier info labels
         "info_location": "地址",
@@ -140,7 +139,6 @@ STRINGS = {
         "col_material": "Material",
         "col_box_spec": "Box Spec",
         "col_notes": "Notes",
-        "col_check": "Uncertain",
         "col_1688": "1688 Link",
         # Supplier info labels
         "info_location": "Location",
@@ -168,7 +166,6 @@ PRODUCT_TAB_COLUMNS_NO_SUPPLIER = [
     ("col_material",   "material_zh",     "material_en"),
     ("col_box_spec",   "box_spec_zh",     "box_spec_en"),
     ("col_notes",      "notes_zh",        "notes_en"),
-    ("col_check",      "needs_check",     "needs_check"),
 ]
 
 SUPPLIER_PRODUCT_COLUMNS = [
@@ -181,7 +178,6 @@ SUPPLIER_PRODUCT_COLUMNS = [
     ("col_conditions", "conditions_zh",   "conditions_en"),
     ("col_box_spec",   "box_spec_zh",     "box_spec_en"),
     ("col_notes",      "notes_zh",        "notes_en"),
-    ("col_check",      "needs_check",     "needs_check"),
 ]
 
 
@@ -193,12 +189,42 @@ def _bytes_to_data_uri(b) -> str | None:
     return f"data:{mime};base64,{base64.b64encode(raw).decode()}"
 
 
+def _field_is_uncertain(field: str, uncertain_str: str) -> bool:
+    if not uncertain_str or not str(uncertain_str).strip():
+        return False
+    def _base(f):
+        return f.removesuffix("_zh").removesuffix("_en")
+    parts = [u.strip() for u in str(uncertain_str).split(",")]
+    if field == "price_raw":
+        bases = {_base(u) for u in parts}
+        return "price" in bases or "price_raw" in bases
+    b = _base(field)
+    return any(_base(u) == b for u in parts)
+
+
+_SKIP_MARKER = {"photo_uri", "price", "supplier"}
+_XIANHUO_LABEL = {"zh": "现货（无最低起订）", "en": "In stock (no MOQ)"}
+
+
 def _build_display(df: pd.DataFrame, col_defs: list, lang: str, s: dict) -> pd.DataFrame:
     result = {}
+    uncertain_col = df["uncertain_fields"].tolist() if "uncertain_fields" in df.columns else None
     for label_key, zh_field, en_field in col_defs:
         field = zh_field if lang == "zh" else en_field
         label = s[label_key]
-        result[label] = df[field].values if field in df.columns else [""] * len(df)
+        if field not in df.columns:
+            result[label] = [""] * len(df)
+            continue
+        values = df[field].tolist()
+        if field == "moq":
+            values = [_XIANHUO_LABEL[lang] if str(v).strip() == "现货" else v for v in values]
+        if uncertain_col and field not in _SKIP_MARKER:
+            values = [
+                f"{v} ⚠️" if (_field_is_uncertain(field, u) and v is not None and str(v).strip())
+                else v
+                for v, u in zip(values, uncertain_col)
+            ]
+        result[label] = values
     return pd.DataFrame(result)
 
 
@@ -476,15 +502,12 @@ with tab_products:
         expand_all = len(groups) <= 3
         for supplier_name, group in groups:
             group = group.sort_values("price", ascending=True, na_position="last")
-            n_check = int(group["needs_check"].sum()) if "needs_check" in group.columns else 0
             _min_p = sup_stats.get(supplier_name, {}).get("min")
             _is_cheapest = _min_p is not None and overall_min is not None and _min_p == overall_min
             _prefix = "🏆 " if _is_cheapest else ""
             _price_hint = f" — ¥{_min_p:.2f}" if _min_p is not None else ""
             label = f"{_prefix}{supplier_name}{_price_hint}  ({len(group)} {'行' if lang == 'zh' else 'rows'})"
             with st.expander(label, expanded=expand_all):
-                if n_check:
-                    st.warning(f"{s['needs_check_note']} ({n_check})")
                 disp = _build_display(group, PRODUCT_TAB_COLUMNS_NO_SUPPLIER, lang, s)
                 st.dataframe(
                     disp,
@@ -493,7 +516,6 @@ with tab_products:
                     column_config={
                         s["col_photo"]: st.column_config.ImageColumn(width="small"),
                         s["col_price"]: st.column_config.NumberColumn(format="¥%.2f"),
-                        s["col_check"]: st.column_config.CheckboxColumn(),
                     },
                 )
 
@@ -558,11 +580,8 @@ with tab_suppliers:
             prod_groups = list(sup_rows.groupby("_prod_key", sort=True))
             expand_all_sup = len(prod_groups) <= 3
             for product_name, group in prod_groups:
-                n_check_sup = int(group["needs_check"].sum()) if "needs_check" in group.columns else 0
                 label = f"{product_name}  ({len(group)} {'行' if lang == 'zh' else 'rows'})"
                 with st.expander(label, expanded=expand_all_sup):
-                    if n_check_sup:
-                        st.warning(f"{s['needs_check_note']} ({n_check_sup})")
                     # Cross-supplier rank caption
                     _all_for_product = df[df["_prod_key"] == product_name]
                     _sup_mins = _all_for_product.groupby("supplier")["price"].min().dropna().sort_values()
@@ -584,6 +603,5 @@ with tab_suppliers:
                         column_config={
                             s["col_photo"]: st.column_config.ImageColumn(width="small"),
                             s["col_price"]: st.column_config.NumberColumn(format="¥%.2f"),
-                            s["col_check"]: st.column_config.CheckboxColumn(),
                         },
                     )

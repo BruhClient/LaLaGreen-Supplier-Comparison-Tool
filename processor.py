@@ -3,9 +3,12 @@ processor.py — Explode Claude's structured JSON into a flat list of rows,
 then combine all sheets from a workbook into a single pandas DataFrame.
 """
 import re
+import sys
 import pandas as pd
 from pathlib import Path
 from anthropic import Anthropic
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 _STEM_CLEANUP_RE = re.compile(
     r'[\s_\-]*(供应商报价单|供应商报价|供应商|报价单|报价)[\s_\-]*$'
@@ -42,7 +45,7 @@ COLUMNS = [
     "sample_lead_time_zh", "sample_lead_time_en",
     "delivery_time_zh", "delivery_time_en",
     "can_label_zh", "can_label_en",
-    "needs_check",
+    "uncertain_fields",
     "extraction_error",
     "photo_bytes",
 ]
@@ -104,7 +107,7 @@ def explode_product(
         "delivery_time_en": qa.get("delivery_time_en", ""),
         "can_label_zh": qa.get("can_label_zh", ""),
         "can_label_en": qa.get("can_label_en", ""),
-        "needs_check": bool(product.get("needs_check", False)),
+        "uncertain_fields": ", ".join(product.get("uncertain_fields") or []),
         "extraction_error": "",
         "photo_bytes": photo,
     }
@@ -151,8 +154,8 @@ def build_dataframe(
                 "source_file": filename_stem,
                 "supplier": sheet_name,
                 "extraction_error": result["error"],
-                "needs_check": True,
-                **{c: "" for c in COLUMNS if c not in ("source_file", "supplier", "extraction_error", "needs_check", "photo_bytes")},
+                "uncertain_fields": "extraction error",
+                **{c: "" for c in COLUMNS if c not in ("source_file", "supplier", "extraction_error", "uncertain_fields", "photo_bytes")},
                 "photo_bytes": None,
             })
             continue
@@ -207,5 +210,5 @@ if __name__ == "__main__":
         with open(path, "rb") as f:
             data = f.read()
         df = build_dataframe(data, fname, client)
-        print(f"  → {len(df)} rows, {df['needs_check'].sum()} need check")
+        print(f"  → {len(df)} rows, {(df['uncertain_fields'].str.strip() != '').sum()} need check")
         print(df[["supplier", "size", "price", "conditions_zh"]].to_string(index=False))
