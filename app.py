@@ -303,7 +303,13 @@ if st.session_state.phase == "upload":
             key="process_btn",
             use_container_width=True,
         ):
-            st.session_state.pending_files = [(f.name, f.read()) for f in uploaded_files]
+            seen = set()
+            deduped = []
+            for f in uploaded_files:
+                if f.name not in seen:
+                    seen.add(f.name)
+                    deduped.append((f.name, f.read()))
+            st.session_state.pending_files = deduped
             st.session_state.phase = "processing"
             st.rerun()
     st.stop()
